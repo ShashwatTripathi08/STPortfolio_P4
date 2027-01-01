@@ -13,6 +13,8 @@ export interface DepthTextProps {
   text: string
   fontSize?: string
   depthColor?: string
+  letterSpacing?: string
+  whiteSpace?: CSSProperties['whiteSpace']
   className?: string
 }
 
@@ -20,6 +22,8 @@ export function DepthText({
   text,
   fontSize = DEFAULT_SIZE,
   depthColor,
+  letterSpacing = '-0.04em',
+  whiteSpace = 'nowrap',
   className = '',
 }: DepthTextProps): ReactElement {
   const { palette, isInk } = useTheme()
@@ -30,7 +34,8 @@ export function DepthText({
     fontFamily: DISPLAY_FONT,
     fontSize,
     fontWeight: 800,
-    letterSpacing: '-0.05em',
+    letterSpacing,
+    whiteSpace,
     lineHeight: 0.9,
     color: palette.ink,
   }
@@ -58,10 +63,12 @@ export function DepthText({
         orbitSpeed={0.25}
         fontSize={fontSize}
         fontWeight={800}
+        letterSpacing={letterSpacing}
+        whiteSpace={whiteSpace}
         shadow={false}
         intro
         className={className}
-        style={{ fontFamily: DISPLAY_FONT, letterSpacing: '-0.05em' }}
+        style={{ fontFamily: DISPLAY_FONT, letterSpacing }}
       />
     </Suspense>
   )

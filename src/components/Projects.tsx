@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { PageShell, Reveal, SectionLabel } from './PageShell'
+import { EditorialReveal, RuledDivider } from './editorial/SectionPrimitives'
+import { PageShell, SectionLabel } from './PageShell'
 import { JellyRadio } from './ui/JellyRadio'
 import { TiltedCard } from './ui/TiltedCard'
 import { ExternalLink, TransitionLink } from './TransitionLink'
@@ -19,6 +20,17 @@ const VIEW_ITEMS = [
   { value: 'grid', label: 'Grid' },
   { value: 'list', label: 'List' },
 ]
+
+function updateCardSpot(event: ReactPointerEvent<HTMLElement>): void {
+  if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') {
+    return
+  }
+  const rect = event.currentTarget.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+  event.currentTarget.style.setProperty('--spot-x', `${x.toFixed(1)}px`)
+  event.currentTarget.style.setProperty('--spot-y', `${y.toFixed(1)}px`)
+}
 
 interface ProjectListRowProps {
   project: ProjectItem
@@ -88,20 +100,20 @@ function ProjectListRow({ project }: ProjectListRowProps): ReactElement {
       <TransitionLink
         to={'/projects/' + project.slug}
         cursor="view"
-        className="relative z-[1] flex min-w-0 flex-1 items-center gap-4 md:gap-6"
+        className="micro-tap relative z-[1] flex min-w-0 flex-1 items-center gap-4 md:gap-6"
       >
         <span className="tabular hidden shrink-0 font-mono text-xs tracking-index text-ink-muted sm:inline">
           {project.index}
         </span>
 
-        <div className="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-md border border-line-hairline bg-surface sm:w-28 md:w-32">
+        <div className="relative aspect-[1200/630] w-28 shrink-0 overflow-hidden rounded-md border border-line-hairline bg-surface sm:w-32 md:w-36">
           {ready && project.imageSrc ? (
             <img
               src={project.imageSrc}
               alt={project.title}
               draggable={false}
               decoding="async"
-              className="h-full w-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+              className="h-full w-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
             />
           ) : (
             <div
@@ -123,18 +135,41 @@ function ProjectListRow({ project }: ProjectListRowProps): ReactElement {
         </div>
       </TransitionLink>
 
-      <div className="relative z-[1] flex shrink-0 flex-wrap items-center gap-4 sm:pl-0">
+      <div className="relative z-[1] flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 sm:pl-0">
         <span className="font-sans text-xs font-medium tracking-[-0.01em] text-ink-secondary">
           {project.category}
         </span>
         <span className="tabular font-mono text-[11px] tracking-index text-ink-muted">
           {project.year}
         </span>
+        <span
+          className="flex items-center gap-3 font-sans text-xs font-medium"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <span data-cursor="link" className="inline-flex">
+            <ExternalLink
+              href={project.repoUrl}
+              className="ink-underline micro-tap inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
+            >
+              GitHub
+            </ExternalLink>
+          </span>
+          {project.liveUrl ? (
+            <span data-cursor="link" className="inline-flex">
+              <ExternalLink
+                href={project.liveUrl}
+                className="ink-underline micro-tap inline-flex items-center gap-1 text-ink transition-opacity hover:opacity-75"
+              >
+                Live
+              </ExternalLink>
+            </span>
+          ) : null}
+        </span>
         <TransitionLink
           to={'/projects/' + project.slug}
           cursor="view"
           ariaLabel={'Open ' + project.title}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line-hairline text-ink transition-all duration-200 group-hover:border-line-strong group-hover:bg-inverted group-hover:text-ink-inverted"
+          className="pill-lift micro-tap inline-flex h-8 w-8 items-center justify-center rounded-full border border-line-hairline text-ink transition-all duration-200 group-hover:border-line-strong group-hover:bg-inverted group-hover:text-ink-inverted"
         >
           <ArrowUpRight size={15} aria-hidden="true" />
         </TransitionLink>
@@ -151,7 +186,7 @@ export function Projects(): ReactElement {
 
   return (
     <PageShell title="Projects — Shashwat Tripathi">
-      <header className="flex flex-wrap items-end justify-between gap-6 pb-12 md:pb-14">
+      <header id="projects-top" data-rail-label="Projects" className="flex flex-wrap items-end justify-between gap-6 pb-8 md:pb-10">
         <div className="min-w-0">
           <SectionLabel index="02" label="Projects" />
           <h1 className="mt-4 font-sculpt text-[clamp(3.2rem,11.5vw,9.6rem)] font-extrabold leading-[0.86] tracking-sculpt">
@@ -162,88 +197,109 @@ export function Projects(): ReactElement {
           </p>
         </div>
 
-        <JellyRadio
-          items={VIEW_ITEMS}
-          value={viewMode}
-          onChange={(next) => {
-            if (next === 'grid' || next === 'list') {
-              setViewMode(next)
-            }
-          }}
-          ariaLabel="Switch projects view mode"
-          size="md"
-        />
+        <div data-cursor="link" className="micro-tap">
+          <JellyRadio
+            items={VIEW_ITEMS}
+            value={viewMode}
+            onChange={(next) => {
+              if (next === 'grid' || next === 'list') {
+                setViewMode(next)
+              }
+            }}
+            ariaLabel="Switch projects view mode"
+            size="md"
+          />
+        </div>
       </header>
 
-      {viewMode === 'grid' ? (
-        <div className="grid gap-x-8 gap-y-14 md:grid-cols-2">
-          {PROJECTS.map((project, index) => (
-            <Reveal key={project.slug} delay={(index % 2) * 0.08}>
-              <article className="min-w-0">
-                <TiltedCard
-                  index={project.index}
-                  title={project.title}
-                  caption={project.category}
-                  accent={project.accent}
-                  imageSrc={project.imageSrc}
-                  height={352}
-                  onClick={() => navigateWithCurtain('/projects/' + project.slug)}
-                />
-                <div className="mt-5 flex items-baseline justify-between gap-4">
-                  <h2 className="font-display text-2xl font-semibold leading-tight tracking-tightest text-ink">
-                    <TransitionLink
-                      to={'/projects/' + project.slug}
-                      className="transition-opacity hover:opacity-75"
-                      cursor="view"
-                    >
-                      {project.title}
-                    </TransitionLink>
-                  </h2>
-                  <span className="tabular shrink-0 font-mono text-[11px] tracking-index text-ink-muted">
-                    {project.year}
-                  </span>
-                </div>
-                <p className="mt-2 max-w-md font-sans text-[15px] leading-relaxed text-ink-secondary">
-                  {project.tagline}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-sans text-[13px] font-medium tracking-[-0.01em] text-ink">
-                  <TransitionLink
-                    to={'/projects/' + project.slug}
-                    className="underline decoration-line-strong underline-offset-4 transition-opacity hover:opacity-70"
-                    cursor="view"
-                  >
-                    Case study
-                  </TransitionLink>
-                  <ExternalLink
-                    href={project.repoUrl}
-                    className="inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
-                  >
-                    GitHub
-                  </ExternalLink>
-                  {project.liveUrl ? (
-                    <ExternalLink
-                      href={project.liveUrl}
-                      className="inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
-                    >
-                      Live site
-                    </ExternalLink>
-                  ) : null}
-                </div>
-              </article>
-            </Reveal>
-          ))}
-        </div>
-      ) : (
-        <ul className="divide-y divide-line-hairline border-y border-line-hairline">
-          {PROJECTS.map((project, index) => (
-            <Reveal key={project.slug} delay={index * 0.04}>
-              <li>
-                <ProjectListRow project={project} />
-              </li>
-            </Reveal>
-          ))}
-        </ul>
-      )}
+      <RuledDivider
+        index={String(PROJECTS.length).padStart(2, '0')}
+        label={viewMode === 'grid' ? 'SELECTED BUILDS · GRID' : 'SELECTED BUILDS · LIST'}
+        className="mb-10 md:mb-12"
+      />
+
+      <section id="projects-showcase" data-rail-label="Showcase" aria-label="Project archive">
+        {viewMode === 'grid' ? (
+          <div className="grid gap-x-8 gap-y-12 md:grid-cols-2">
+            {PROJECTS.map((project, index) => (
+              <EditorialReveal key={project.slug} delay={(index % 2) * 0.08}>
+                <article
+                  onPointerMove={updateCardSpot}
+                  className="card-sheen flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line-hairline bg-surface/40 p-3 transition-colors duration-200 hover:border-line-strong sm:p-4"
+                >
+                  <div className="relative z-10 overflow-hidden rounded-[10px]">
+                    <TiltedCard
+                      index={project.index}
+                      title={project.title}
+                      caption={project.category}
+                      accent={project.accent}
+                      imageSrc={project.imageSrc}
+                      aspectRatio="1200 / 630"
+                      onClick={() => navigateWithCurtain('/projects/' + project.slug)}
+                    />
+                  </div>
+                  <div className="relative z-10 flex flex-1 flex-col px-1 pb-1 pt-5">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <h2 className="font-display text-2xl font-semibold leading-tight tracking-tightest text-ink">
+                        <TransitionLink
+                          to={'/projects/' + project.slug}
+                          className="ink-underline micro-tap transition-opacity hover:opacity-80"
+                          cursor="view"
+                        >
+                          {project.title}
+                        </TransitionLink>
+                      </h2>
+                      <span className="tabular shrink-0 font-mono text-[11px] tracking-index text-ink-muted">
+                        {project.year}
+                      </span>
+                    </div>
+                    <p className="mt-2 max-w-md font-sans text-[15px] leading-relaxed text-ink-secondary">
+                      {project.tagline}
+                    </p>
+                    <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-2 pt-5 font-sans text-[13px] font-medium tracking-[-0.01em] text-ink">
+                      <TransitionLink
+                        to={'/projects/' + project.slug}
+                        className="ink-underline micro-tap text-ink"
+                        cursor="view"
+                      >
+                        Case study
+                      </TransitionLink>
+                      <span data-cursor="link" className="inline-flex">
+                        <ExternalLink
+                          href={project.repoUrl}
+                          className="ink-underline micro-tap inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
+                        >
+                          GitHub
+                        </ExternalLink>
+                      </span>
+                      {project.liveUrl ? (
+                        <span data-cursor="link" className="inline-flex">
+                          <ExternalLink
+                            href={project.liveUrl}
+                            className="ink-underline micro-tap inline-flex items-center gap-1 text-ink-secondary transition-colors hover:text-ink"
+                          >
+                            Live site
+                          </ExternalLink>
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              </EditorialReveal>
+            ))}
+          </div>
+        ) : (
+          <ul className="divide-y divide-line-hairline border-b border-line-hairline">
+            {PROJECTS.map((project, index) => (
+              <EditorialReveal key={project.slug} delay={index * 0.04}>
+                <li>
+                  <ProjectListRow project={project} />
+                </li>
+              </EditorialReveal>
+            ))}
+          </ul>
+        )}
+      </section>
     </PageShell>
   )
 }

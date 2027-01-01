@@ -1,13 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Renderer, Program, Mesh, Triangle, Plane, Texture, RenderTarget } from 'ogl';
 
 type BendPreset = 'liquid' | 'ribbon' | 'vortex' | 'arch';
 type CurlMode = 'twist' | 'rise' | 'fall';
 type CarouselIntro = 'rise' | 'bloom' | 'spin' | 'deal' | 'none';
-type CardFit = 'natural' | 'portrait' | 'square' | 'landscape';
+type CardFit = 'natural' | 'portrait' | 'square' | 'landscape' | 'wide';
+
+export interface FlexCarouselHandle {
+  prev: () => void;
+  next: () => void;
+  goTo: (index: number) => void;
+  getActiveIndex: () => number;
+}
 
 export interface FlexCarouselItem {
   src: string;
@@ -117,6 +124,10 @@ interface Draw {
 interface Engine {
   wake: () => void;
   setItems: (items: FlexCarouselItem[]) => void;
+  prev: () => void;
+  next: () => void;
+  goTo: (index: number) => void;
+  getActiveIndex: () => number;
 }
 
 interface Callbacks {
@@ -217,7 +228,7 @@ const STYLE = `
 @keyframes flex-carousel-reveal { from { opacity: 0; } to { opacity: 1; } }
 `;
 
-const FIT_ASPECT: Record<string, number> = { portrait: 0.75, square: 1, landscape: 4 / 3 };
+const FIT_ASPECT: Record<string, number> = { portrait: 0.75, square: 1, landscape: 1.6, wide: 1200 / 630 };
 const TAPS = 12;
 const PIXEL_BUDGET = 4.5e6;
 const INTRO_DURATION: Record<string, number> = { rise: 2.1, bloom: 1.6, spin: 2.2, deal: 1.5, fade: 0.35 };
@@ -256,6 +267,7 @@ uniform float uAlpha;
 uniform float uReady;
 uniform float uShift;
 uniform float uDpr;
+uniform float uZoom;
 uniform vec3 uPlaceholder;
 in vec2 vUv;
 in vec2 vLocal;
@@ -273,7 +285,7 @@ void main() {
   float cardAspect = uSize.x / uSize.y;
   float imageAspect = uImage.x / max(uImage.y, 1.0);
   vec2 scale = imageAspect > cardAspect ? vec2(cardAspect / imageAspect, 1.0) : vec2(1.0, imageAspect / cardAspect);
-  scale /= 1.08;
+  scale /= max(uZoom, 1.0);
   vec2 uv = vec2(local.x, 1.0 - local.y);
   uv = (uv - 0.5) * scale + 0.5;
   uv.x += uShift * (1.0 - scale.x) * 0.5;
@@ -385,7 +397,7 @@ const Digits = ({ value }: { value: number }) => (
   </span>
 );
 
-const FlexCarousel = ({
+const FlexCarousel = forwardRef<FlexCarouselHandle, FlexCarouselProps>(({
   items = DEFAULT_ITEMS,
   preset = 'liquid',
   intro = 'rise',
@@ -413,7 +425,7 @@ const FlexCarousel = ({
   onSelect,
   className = '',
   style
-}: FlexCarouselProps) => {
+}: FlexCarouselProps, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<Settings | null>(null);
   const itemsRef = useRef<FlexCarouselItem[]>(items);
@@ -422,6 +434,17 @@ const FlexCarousel = ({
   const [active, setActive] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      prev: () => engineRef.current?.prev(),
+      next: () => engineRef.current?.next(),
+      goTo: (index: number) => engineRef.current?.goTo(index),
+      getActiveIndex: () => engineRef.current?.getActiveIndex() ?? 0
+    }),
+    []
+  );
 
   const base = BEND_PRESETS[preset] || BEND_PRESETS.liquid;
   const pick = <K extends keyof PresetValues>(value: PresetValues[K] | undefined, key: K): PresetValues[K] =>
@@ -503,6 +526,7 @@ const FlexCarousel = ({
         uReady: { value: 0 },
         uShift: { value: 0 },
         uDpr: { value: 1 },
+        uZoom: { value: 1.08 },
         uPlaceholder: { value: [0.5, 0.5, 0.5] }
       }
     });
@@ -581,6 +605,8 @@ const FlexCarousel = ({
       id: -1,
       startX: 0,
       startY: 0,
+      downX: 0,
+      downY: 0,
       startPos: 0,
       dragging: false,
       touch: false,
@@ -673,8 +699,10 @@ const FlexCarousel = ({
     };
 
     const metrics = (s: Settings): Metrics => {
-      const cardH = Math.max(24, s.cardHeight * height);
+      const rawH = Math.max(24, s.cardHeight * height);
       const fixed = FIT_ASPECT[s.fit];
+      const maxHForWidth = fixed ? (width * 0.86) / fixed : rawH;
+      const cardH = Math.max(24, Math.min(rawH, maxHForWidth));
       const widths = slots.map(slot => (fixed || slot.aspect) * cardH);
       const centers: number[] = [];
       let cursor = 0;
@@ -1027,6 +1055,7 @@ const FlexCarousel = ({
         cardProgram.uniforms.uResolution.value = [width, height];
         cardProgram.uniforms.uDpr.value = dpr;
         cardProgram.uniforms.uRadius.value = s.radius;
+        cardProgram.uniforms.uZoom.value = s.fit === 'wide' ? 1.02 : 1.08;
         const shrink = 1 - clamp01(s.squeeze) * energy;
         const draws: Draw[] = [];
         for (let i = 0; i < n; i++) {
@@ -1132,6 +1161,22 @@ const FlexCarousel = ({
       return [e.clientX - rect.left, e.clientY - rect.top];
     };
 
+    let windowDragAttached = false;
+    const detachWindowDrag = () => {
+      if (!windowDragAttached) return;
+      windowDragAttached = false;
+      window.removeEventListener('pointermove', onDragMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
+    const attachWindowDrag = () => {
+      if (windowDragAttached) return;
+      windowDragAttached = true;
+      window.addEventListener('pointermove', onDragMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== undefined && e.button > 0) return;
       skipIntro();
@@ -1141,6 +1186,8 @@ const FlexCarousel = ({
       pointer.touch = e.pointerType === 'touch';
       pointer.startX = x;
       pointer.startY = y;
+      pointer.downX = x;
+      pointer.downY = y;
       pointer.x = x;
       pointer.y = y;
       pointer.startPos = pos;
@@ -1151,46 +1198,56 @@ const FlexCarousel = ({
         goal = pos;
         vel = 0;
       }
+      attachWindowDrag();
+      dirty = true;
+      start();
+    };
+
+    const onDragMove = (e: PointerEvent) => {
+      if (!pointer.down || e.pointerId !== pointer.id) return;
+      const [x, y] = localPoint(e);
+      pointer.x = x;
+      pointer.y = y;
+      const dx = x - pointer.startX;
+      const dy = y - pointer.startY;
+      const slop = pointer.touch ? 10 : 6;
+      if (!pointer.dragging) {
+        if (pointer.touch && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+          pointer.down = false;
+          detachWindowDrag();
+          return;
+        }
+        if (Math.abs(dx) > slop) {
+          pointer.dragging = true;
+          pointer.startX = x;
+          pointer.startPos = pos;
+          closeFocus();
+          try {
+            container.setPointerCapture(e.pointerId);
+          } catch {
+            pointer.dragging = true;
+          }
+          container.setAttribute('data-dragging', '');
+        }
+      }
+      if (pointer.dragging) {
+        pos = pointer.startPos - (x - pointer.startX);
+        goal = pos;
+        vel = 0;
+        const now = performance.now();
+        pointer.samples.push({ x, t: now });
+        while (pointer.samples.length > 2 && now - pointer.samples[0].t > 100) pointer.samples.shift();
+      }
       dirty = true;
       start();
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (pointer.down) return;
       const [x, y] = localPoint(e);
       pointer.x = x;
       pointer.y = y;
       pointer.over = true;
-      if (pointer.down && e.pointerId === pointer.id) {
-        const dx = x - pointer.startX;
-        const dy = y - pointer.startY;
-        const slop = pointer.touch ? 10 : 5;
-        if (!pointer.dragging) {
-          if (pointer.touch && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
-            pointer.down = false;
-            return;
-          }
-          if (Math.abs(dx) > slop) {
-            pointer.dragging = true;
-            pointer.startX = x;
-            pointer.startPos = pos;
-            closeFocus();
-            try {
-              container.setPointerCapture(e.pointerId);
-            } catch {
-              pointer.dragging = true;
-            }
-            container.setAttribute('data-dragging', '');
-          }
-        }
-        if (pointer.dragging) {
-          pos = pointer.startPos - (x - pointer.startX);
-          goal = pos;
-          vel = 0;
-          const now = performance.now();
-          pointer.samples.push({ x, t: now });
-          while (pointer.samples.length > 2 && now - pointer.samples[0].t > 100) pointer.samples.shift();
-        }
-      }
       dirty = true;
       start();
     };
@@ -1198,12 +1255,20 @@ const FlexCarousel = ({
     const onPointerUp = (e: PointerEvent) => {
       if (!pointer.down || e.pointerId !== pointer.id) return;
       pointer.down = false;
+      detachWindowDrag();
       container.removeAttribute('data-dragging');
+      try {
+        if (container.hasPointerCapture(e.pointerId)) container.releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore pointer capture release errors */
+      }
       const s = settingsRef.current;
       if (!s) return;
       const m = metrics(s);
       interactedAt = performance.now();
-      if (pointer.dragging) {
+      const [x, y] = localPoint(e);
+      const moved = Math.hypot(x - pointer.downX, y - pointer.downY);
+      if (pointer.dragging || moved > 6) {
         pointer.dragging = false;
         const now = performance.now();
         const first = pointer.samples[0];
@@ -1221,18 +1286,14 @@ const FlexCarousel = ({
         return;
       }
       if (closeFocus()) return;
-      const [x, y] = localPoint(e);
       const hit = instances.find(inst => x >= inst.x0 && x <= inst.x1 && y >= inst.y0 && y <= inst.y1);
       if (!hit) return;
       if (hit.index === activeIndex && Math.abs(goal - pos) < 2) {
         callbacksRef.current.onSelect?.(hit.index, itemsRef.current[hit.index]);
         if (s.focusOnClick) openFocus(hit.index);
       } else {
-        const rel = (hit.x0 + hit.x1) / 2 - width / 2;
-        goal = snapPoint(m, pos + rel);
-        mode = 'spring';
+        goTo(m, hit.index);
         if (s.focusOnClick) focus.pending = hit.index;
-        start();
       }
     };
 
@@ -1245,6 +1306,7 @@ const FlexCarousel = ({
     const onPointerCancel = () => {
       pointer.down = false;
       pointer.dragging = false;
+      detachWindowDrag();
       container.removeAttribute('data-dragging');
       const s = settingsRef.current;
       if (!s) return;
@@ -1344,7 +1406,32 @@ const FlexCarousel = ({
         dirty = true;
         start();
       },
-      setItems
+      setItems,
+      prev: () => {
+        const s = settingsRef.current;
+        if (!s || !slots.length) return;
+        skipIntro();
+        closeFocus();
+        interactedAt = performance.now();
+        step(metrics(s), -1);
+      },
+      next: () => {
+        const s = settingsRef.current;
+        if (!s || !slots.length) return;
+        skipIntro();
+        closeFocus();
+        interactedAt = performance.now();
+        step(metrics(s), 1);
+      },
+      goTo: (index: number) => {
+        const s = settingsRef.current;
+        if (!s || !slots.length) return;
+        skipIntro();
+        closeFocus();
+        interactedAt = performance.now();
+        goTo(metrics(s), index);
+      },
+      getActiveIndex: () => (activeIndex >= 0 ? activeIndex : 0)
     };
 
     resize();
@@ -1354,6 +1441,7 @@ const FlexCarousel = ({
       alive = false;
       visible = false;
       engineRef.current = null;
+      detachWindowDrag();
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -1380,8 +1468,8 @@ const FlexCarousel = ({
   return (
     <div
       ref={containerRef}
-      className={`relative h-full w-full cursor-grab touch-pan-y select-none overflow-hidden overscroll-contain outline-none [-webkit-tap-highlight-color:transparent] focus-visible:shadow-[inset_0_0_0_2px_rgba(128,128,140,0.55)] data-[hover=open]:cursor-zoom-in data-[hover=close]:cursor-zoom-out data-[dragging]:cursor-grabbing ${className}`.trim()}
-      style={{ ...style, '--flex-carousel-half': `${Math.min(Math.max(cardHeight, 0.05), 1) * 50}%` } as CSSProperties}
+      className={`relative h-full w-full cursor-grab touch-pan-y select-none overflow-hidden overscroll-x-contain outline-none [-webkit-tap-highlight-color:transparent] focus-visible:shadow-[inset_0_0_0_2px_rgba(128,128,140,0.55)] data-[hover=open]:cursor-zoom-in data-[hover=close]:cursor-zoom-out data-[dragging]:cursor-grabbing ${className}`.trim()}
+      style={{ ...style, touchAction: 'pan-y pinch-zoom', '--flex-carousel-half': `${Math.min(Math.max(cardHeight, 0.05), 1) * 50}%` } as CSSProperties}
       role="region"
       aria-roledescription="carousel"
       aria-label="Image carousel"
@@ -1415,6 +1503,8 @@ const FlexCarousel = ({
       </div>
     </div>
   );
-};
+});
+
+FlexCarousel.displayName = 'FlexCarousel';
 
 export default FlexCarousel;

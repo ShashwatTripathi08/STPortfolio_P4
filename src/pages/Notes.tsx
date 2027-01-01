@@ -1,11 +1,19 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Lock, LockOpen, Pencil, Pin } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { PageShell, Reveal, SectionLabel } from '../components/PageShell'
 import { BUTTON_OUTLINE, ExternalLink, TransitionLink } from '../components/TransitionLink'
-import { BUILD_NOTES } from '../data/portfolioData'
+import { InlineNoteText } from '../components/notes/InlineNoteText'
+import { NotesAdminDrawer } from '../components/notes/NotesAdminDrawer'
+import { useNotesStore } from '../hooks/useNotesStore'
 import { usePointerFine } from '../hooks/usePointerFine'
+import {
+  ADMIN_OPEN_EVENT,
+  ADMIN_SESSION_EVENT,
+  isAdminSessionUnlocked,
+} from '../lib/notesAdmin'
 import { MOTION } from '../types/portfolio'
 import type { NoteCategory, NoteEntry } from '../types/portfolio'
 
@@ -17,6 +25,8 @@ interface NoteRowProps {
   note: NoteEntry
   isOpen: boolean
   onToggle: (id: string) => void
+  onQuickEdit: (id: string) => void
+  adminUnlocked: boolean
   pointerFine: boolean
   reduceMotion: boolean
 }
@@ -25,6 +35,8 @@ function NoteRow({
   note,
   isOpen,
   onToggle,
+  onQuickEdit,
+  adminUnlocked,
   pointerFine,
   reduceMotion,
 }: NoteRowProps): ReactElement {
@@ -54,6 +66,8 @@ function NoteRow({
     setSpot((current) => (current.active ? { ...current, active: false } : current))
   }, [])
 
+  const isDraft = note.status === 'Draft'
+
   return (
     <motion.li
       layout={!reduceMotion}
@@ -67,7 +81,7 @@ function NoteRow({
       onPointerLeave={handlePointerLeave}
       className={
         'relative overflow-hidden transition-colors ' +
-        (isOpen ? 'bg-surface/75' : 'hover:bg-surface/45')
+        (isOpen ? 'bg-surface/75' : isDraft ? 'bg-surface/35 hover:bg-surface/55' : 'hover:bg-surface/45')
       }
     >
       {pointerFine && !reduceMotion && (
@@ -90,13 +104,26 @@ function NoteRow({
           onClick={() => onToggle(note.id)}
           className="grid w-full gap-4 py-7 text-left sm:py-8 md:grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] md:items-start md:gap-8"
         >
-          <div className="flex items-center gap-3 md:flex-col md:items-start md:gap-2">
+          <div className="flex flex-wrap items-center gap-2.5 md:flex-col md:items-start md:gap-2">
             <time className="font-mono text-[11px] tracking-index text-ink-muted tabular-nums">
               {note.date.toUpperCase()}
             </time>
-            <span className="inline-flex items-center rounded-full border border-line-hairline bg-canvas/80 px-2.5 py-0.5 font-sans text-[11px] font-medium text-ink-secondary">
-              {note.category}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center rounded-full border border-line-hairline bg-canvas/80 px-2.5 py-0.5 font-sans text-[11px] font-medium text-ink-secondary">
+                {note.category}
+              </span>
+              {note.pinned ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-line-strong/35 bg-canvas/90 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-index text-ink">
+                  <Pin size={10} strokeWidth={2} aria-hidden="true" />
+                  PINNED
+                </span>
+              ) : null}
+              {isDraft ? (
+                <span className="inline-flex items-center rounded-full border border-amber-600/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-index text-amber-800 dark:text-amber-200">
+                  DRAFT
+                </span>
+              ) : null}
+            </div>
             <span
               aria-hidden="true"
               className={
@@ -116,8 +143,20 @@ function NoteRow({
               {note.title}
             </h2>
             <p className="mt-2 max-w-[66ch] font-sans text-[14.5px] leading-[1.65] text-ink-secondary sm:text-[15.5px]">
-              {note.summary}
+              <InlineNoteText text={note.summary} />
             </p>
+            {note.tags && note.tags.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {note.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full border border-line-hairline bg-canvas/55 px-2 py-0.5 font-mono text-[9.5px] tracking-index text-ink-muted"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <span
@@ -151,19 +190,30 @@ function NoteRow({
               <div className="grid gap-4 pb-8 md:grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] md:gap-8">
                 <div className="hidden md:block" aria-hidden="true" />
                 <div className="min-w-0 border-t border-line-hairline pt-5">
-                  <p className="max-w-[66ch] font-sans text-[14.5px] leading-[1.72] text-ink-secondary sm:text-[15.5px]">
-                    {note.detail}
+                  <p className="max-w-[66ch] whitespace-pre-line font-sans text-[14.5px] leading-[1.72] text-ink-secondary sm:text-[15.5px]">
+                    <InlineNoteText text={note.detail} />
                   </p>
-                  {note.repoUrl && (
-                    <div className="mt-5">
+                  <div className="mt-5 flex flex-wrap items-center gap-4">
+                    {note.repoUrl ? (
                       <ExternalLink
                         href={note.repoUrl}
                         className="inline-flex items-center gap-1.5 font-sans text-[13.5px] font-medium text-ink underline underline-offset-4 transition-opacity hover:opacity-75"
                       >
                         {note.linkLabel ?? 'View on GitHub'}
                       </ExternalLink>
-                    </div>
-                  )}
+                    ) : null}
+                    {adminUnlocked ? (
+                      <button
+                        type="button"
+                        onClick={() => onQuickEdit(note.id)}
+                        data-cursor="link"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-line-hairline bg-canvas/75 px-3 py-1 font-mono text-[10px] uppercase tracking-index text-ink-secondary transition-colors hover:border-line-strong hover:text-ink"
+                      >
+                        <Pencil size={11} aria-hidden="true" />
+                        <span>Edit note</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="hidden w-8 md:block" aria-hidden="true" />
               </div>
@@ -178,14 +228,72 @@ function NoteRow({
 export function Notes(): ReactElement {
   const pointerFine = usePointerFine()
   const reduceMotion = Boolean(useReducedMotion())
+  const [searchParams, setSearchParams] = useSearchParams()
+  const store = useNotesStore()
+
   const [filter, setFilter] = useState<NotesFilter>('All')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [adminOpen, setAdminOpen] = useState<boolean>(false)
+  const [adminUnlocked, setAdminUnlocked] = useState<boolean>(() => isAdminSessionUnlocked())
+  const [initialEditNoteId, setInitialEditNoteId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const syncSession = (): void => {
+      setAdminUnlocked(isAdminSessionUnlocked())
+    }
+    window.addEventListener(ADMIN_SESSION_EVENT, syncSession)
+    return () => {
+      window.removeEventListener(ADMIN_SESSION_EVENT, syncSession)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (searchParams.get('admin') !== '1') {
+      return
+    }
+    setAdminOpen(true)
+    const next = new URLSearchParams(searchParams)
+    next.delete('admin')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    const handleOpenEvent = (): void => {
+      setAdminOpen(true)
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.repeat) {
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        setAdminOpen(true)
+      }
+    }
+    window.addEventListener(ADMIN_OPEN_EVENT, handleOpenEvent)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener(ADMIN_OPEN_EVENT, handleOpenEvent)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
+  const visibleNotes = adminUnlocked ? store.notes : store.publishedNotes
 
   const filteredNotes =
-    filter === 'All' ? BUILD_NOTES : BUILD_NOTES.filter((note) => note.category === filter)
+    filter === 'All' ? visibleNotes : visibleNotes.filter((note) => note.category === filter)
 
   const handleToggle = useCallback((id: string): void => {
     setExpandedId((current) => (current === id ? null : id))
+  }, [])
+
+  const handleQuickEdit = useCallback((id: string): void => {
+    setInitialEditNoteId(id)
+    setAdminOpen(true)
+  }, [])
+
+  const handleConsumeInitialEdit = useCallback((): void => {
+    setInitialEditNoteId(null)
   }, [])
 
   const countLabel = `${String(filteredNotes.length).padStart(2, '0')} ${
@@ -207,9 +315,31 @@ export function Notes(): ReactElement {
             </p>
           </div>
 
-          <span className="font-mono text-[11px] tracking-index text-ink-muted tabular-nums">
-            {countLabel}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-[11px] tracking-index text-ink-muted tabular-nums">
+              {countLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              aria-label="Open Notes Admin"
+              title="Manage notes"
+              data-cursor="link"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-line-hairline bg-canvas/70 text-ink-muted opacity-60 transition-all hover:border-line-strong hover:text-ink hover:opacity-100"
+            >
+              {adminUnlocked ? (
+                <LockOpen size={13} strokeWidth={1.9} aria-hidden="true" />
+              ) : (
+                <Lock size={13} strokeWidth={1.9} aria-hidden="true" />
+              )}
+              {store.hasLocalChanges ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"
+                />
+              ) : null}
+            </button>
+          </div>
         </div>
 
         <Reveal delay={0.08}>
@@ -256,18 +386,26 @@ export function Notes(): ReactElement {
       </header>
 
       <section aria-label="Build notes">
-        <ul className="divide-y divide-line-hairline border-y border-line-hairline">
-          {filteredNotes.map((note) => (
-            <NoteRow
-              key={note.id}
-              note={note}
-              isOpen={expandedId === note.id}
-              onToggle={handleToggle}
-              pointerFine={pointerFine}
-              reduceMotion={reduceMotion}
-            />
-          ))}
-        </ul>
+        {filteredNotes.length === 0 ? (
+          <div className="border-y border-line-hairline py-14 text-center font-mono text-[11px] uppercase tracking-index text-ink-muted">
+            No notes in this category yet.
+          </div>
+        ) : (
+          <ul className="divide-y divide-line-hairline border-y border-line-hairline">
+            {filteredNotes.map((note) => (
+              <NoteRow
+                key={note.id}
+                note={note}
+                isOpen={expandedId === note.id}
+                onToggle={handleToggle}
+                onQuickEdit={handleQuickEdit}
+                adminUnlocked={adminUnlocked}
+                pointerFine={pointerFine}
+                reduceMotion={reduceMotion}
+              />
+            ))}
+          </ul>
+        )}
       </section>
 
       <section
@@ -287,6 +425,16 @@ export function Notes(): ReactElement {
           </TransitionLink>
         </Reveal>
       </section>
+
+      <NotesAdminDrawer
+        open={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        store={store}
+        unlocked={adminUnlocked}
+        onUnlockedChange={setAdminUnlocked}
+        initialEditNoteId={initialEditNoteId}
+        onConsumeInitialEdit={handleConsumeInitialEdit}
+      />
     </PageShell>
   )
 }

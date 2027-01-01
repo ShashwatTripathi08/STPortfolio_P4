@@ -12,6 +12,7 @@ export interface TiltedCardProps {
   accent: string
   imageSrc: string | null
   height?: number
+  aspectRatio?: string
   onClick?: () => void
   className?: string
 }
@@ -49,6 +50,7 @@ export function TiltedCard({
   accent,
   imageSrc,
   height = 360,
+  aspectRatio,
   onClick,
   className = '',
 }: TiltedCardProps): ReactElement {
@@ -112,7 +114,7 @@ export function TiltedCard({
         alt={title}
         draggable={false}
         decoding="async"
-        className="pointer-events-none h-full w-full object-cover object-left-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.025]"
+        className="pointer-events-none h-full w-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.025]"
       />
       {spotlightOverlay}
       <div
@@ -130,13 +132,17 @@ export function TiltedCard({
     </div>
   )
 
+  const dimensionProps = aspectRatio
+    ? { containerHeight: '100%', imageHeight: '100%' }
+    : { containerHeight: height, imageHeight: height }
+
   return (
     <div
       ref={frameRef}
       className={'group w-full ' + className}
       data-cursor="view"
       data-cursor-label="Open"
-      style={{ height }}
+      style={aspectRatio ? { aspectRatio } : { height }}
       onPointerEnter={updateSpotlight}
       onPointerMove={updateSpotlight}
       onPointerLeave={hideSpotlight}
@@ -146,9 +152,9 @@ export function TiltedCard({
           imageSrc={undefined}
           altText={title}
           captionText={title}
-          containerHeight={height}
+          containerHeight={dimensionProps.containerHeight}
           containerWidth="100%"
-          imageHeight={height}
+          imageHeight={dimensionProps.imageHeight}
           imageWidth="100%"
           scaleOnHover={1.03}
           rotateAmplitude={8}

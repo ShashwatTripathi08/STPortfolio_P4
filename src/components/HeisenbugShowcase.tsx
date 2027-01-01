@@ -4,7 +4,7 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 
 import { PROJECTS } from '../data/portfolioData'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { MOTION } from '../types/portfolio'
-import { TransitionLink, BUTTON_OUTLINE } from './TransitionLink'
+import { ExternalLink, TransitionLink, BUTTON_OUTLINE, BUTTON_PRIMARY } from './TransitionLink'
 import { Reveal, SectionLabel } from './PageShell'
 
 interface Segment {
@@ -35,11 +35,11 @@ const REPAIRED: Segment[][] = [
 ]
 
 const STEPS: string[] = [
-  'Drop in a messy scan',
-  'The raw file goes to a vision model, no OCR in between',
+  'Drop in a messy scan or lecture PDF',
+  'Pick Free Mode (in-browser OCR) or Gemini Vision (raw bytes)',
   'Content is sorted into theory, formulas and code',
-  'Broken syntax gets repaired',
-  'You get a clean Markdown cheat sheet',
+  'Broken brackets, colons and indentation get repaired',
+  'You get a clean, searchable Markdown cheat sheet',
 ]
 
 function renderCode(lines: Segment[][], markStyle: string): ReactElement {
@@ -125,8 +125,8 @@ export function HeisenbugShowcase({ showLink = true }: HeisenbugShowcaseProps): 
           Scans break code. This puts it back.
         </h2>
         <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink-secondary">
-          Scanned notes turn semicolons into colons and braces into brackets. Heisenbug AI sends the file straight to a
-          vision model, sorts what it finds, repairs the syntax and hands back a clean cheat sheet.
+          Scanned notes turn semicolons into colons and braces into brackets. Heisenbug AI now runs in the browser with
+          a zero-key Free Mode or BYOK Gemini Vision to sort what it finds, repair the syntax and hand back clean notes.
         </p>
         <ol className="mt-6 space-y-2">
           {STEPS.map((step, index) => (
@@ -138,11 +138,18 @@ export function HeisenbugShowcase({ showLink = true }: HeisenbugShowcaseProps): 
             </li>
           ))}
         </ol>
-        {showLink && project ? (
-          <div className="mt-8">
-            <TransitionLink to="/projects/heisenbug-ai" className={BUTTON_OUTLINE}>
-              Read the build
-            </TransitionLink>
+        {project && (project.liveUrl || showLink) ? (
+          <div className="mt-8 flex flex-wrap gap-3">
+            {project.liveUrl ? (
+              <ExternalLink href={project.liveUrl} className={BUTTON_PRIMARY}>
+                Open the live app
+              </ExternalLink>
+            ) : null}
+            {showLink ? (
+              <TransitionLink to="/projects/heisenbug-ai" className={BUTTON_OUTLINE}>
+                Read the build
+              </TransitionLink>
+            ) : null}
           </div>
         ) : null}
       </Reveal>

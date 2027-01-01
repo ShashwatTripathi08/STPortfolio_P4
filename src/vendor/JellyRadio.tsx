@@ -187,13 +187,13 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
     if (groupRef.current) observer.observe(groupRef.current);
     document.fonts?.ready.then(settle);
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [itemsKey, size, gap, swell, barge, shrink]);
   useEffect(() => {
     if (applied.current === at) return;
     applied.current = at;
     apply(at, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [at]);
   useEffect(
     () => () =>

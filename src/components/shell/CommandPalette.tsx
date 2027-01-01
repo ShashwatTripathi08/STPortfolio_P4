@@ -12,6 +12,7 @@ import {
   Keyboard,
   Layers,
   Linkedin,
+  Lock,
   Mail,
   Moon,
   NotebookPen,
@@ -25,6 +26,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { useToast } from '../../context/ToastContext'
 import { useTransition } from '../../context/TransitionContext'
 import { CONTACT_INFO, PROJECTS } from '../../data/portfolioData'
+import { ADMIN_OPEN_EVENT } from '../../lib/notesAdmin'
 import { MOTION } from '../../types/portfolio'
 
 type CommandGroup = 'Navigate' | 'Projects' | 'Actions' | 'Links'
@@ -230,6 +232,22 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps): ReactEle
         onSelect: () => {
           onClose()
           window.dispatchEvent(new Event('st-open-shortcuts'))
+        },
+      },
+      {
+        id: 'action-notes-admin',
+        group: 'Actions',
+        label: 'Notes Admin',
+        hint: 'Manage notes',
+        keywords: 'admin edit notes manage curate',
+        icon: Lock,
+        onSelect: () => {
+          onClose()
+          if (window.location.pathname === '/notes') {
+            window.dispatchEvent(new Event(ADMIN_OPEN_EVENT))
+            return
+          }
+          navigateWithCurtain('/notes?admin=1')
         },
       },
     ]

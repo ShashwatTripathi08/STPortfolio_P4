@@ -30,6 +30,7 @@ export interface HalftoneRevealProps {
   reverse?: boolean;
   wander?: boolean;
   clickBurst?: boolean;
+  lockedReveal?: boolean;
   intro?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -56,6 +57,7 @@ type Settings = {
   reverse: boolean;
   wander: boolean;
   clickBurst: boolean;
+  lockedReveal: boolean;
   intro: boolean;
 };
 
@@ -122,6 +124,7 @@ uniform vec3 uMatte;
 uniform float uKey;
 uniform float uReverse;
 uniform float uIntro;
+uniform float uLock;
 uniform vec4 uBursts[4];
 uniform float uBurstWidth;
 out vec4 outColor;
@@ -341,7 +344,7 @@ void main() {
   }
 
   vec2 maskUv = vec2(p.x / uView.x, 1.0 - p.y / uView.y);
-  float shown = max(texture(uMask, maskUv).r, burst(p));
+  float shown = max(max(texture(uMask, maskUv).r, burst(p)), uLock);
   shown = mix(shown, 1.0 - shown, uReverse);
   shown = shown * shown * (3.0 - 2.0 * shown);
   vec2 q = rotate(base) * p / uCell;
@@ -451,6 +454,7 @@ const HalftoneReveal = ({
   reverse = false,
   wander = false,
   clickBurst = true,
+  lockedReveal = false,
   intro = true,
   className = '',
   style
@@ -479,6 +483,7 @@ const HalftoneReveal = ({
     reverse,
     wander,
     clickBurst,
+    lockedReveal,
     intro
   };
   const settingsRef = useRef(settings);
@@ -536,6 +541,7 @@ const HalftoneReveal = ({
       'uKey',
       'uReverse',
       'uIntro',
+      'uLock',
       'uBursts',
       'uBurstWidth'
     ]);
@@ -586,7 +592,7 @@ const HalftoneReveal = ({
     const colorCache = new Map<string, number[]>();
     const bursts: { x: number; y: number; start: number }[] = [];
     const burstData = new Float32Array(MAX_BURSTS * 4);
-    const pointer = { x: 0, y: 0, inside: false, fresh: true, placed: false };
+    const pointer = { x: 0, y: 0, inside: false, fresh: true, placed: false, down: false };
     const brush = { x: 0, y: 0, px: 0, py: 0 };
     const state = {
       width: 1,
@@ -598,7 +604,9 @@ const HalftoneReveal = ({
       introStart: 0,
       presence: 0,
       drift: 0,
-      trailUntil: 0
+      trailUntil: 0,
+      lockAmount: settingsRef.current.lockedReveal ? 1 : 0,
+      lastLocked: settingsRef.current.lockedReveal
     };
     let raf = 0;
     let last = 0;
@@ -720,6 +728,7 @@ const HalftoneReveal = ({
       gl.uniform1f(viewUniforms.uKey, state.key);
       gl.uniform1f(viewUniforms.uReverse, s.reverse ? 1 : 0);
       gl.uniform1f(viewUniforms.uIntro, 1 - (1 - intro) * (1 - intro));
+      gl.uniform1f(viewUniforms.uLock, state.lockAmount);
       gl.uniform4fv(viewUniforms.uBursts, burstData);
       gl.uniform1f(viewUniforms.uBurstWidth, Math.max(60, s.revealRadius * 0.9));
       gl.bindVertexArray(vao);
@@ -738,6 +747,24 @@ const HalftoneReveal = ({
       const s = settingsRef.current;
       const dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) : 1 / 60;
       last = now;
+
+      if (s.lockedReveal !== state.lastLocked) {
+        state.lastLocked = s.lockedReveal;
+        if (s.lockedReveal && s.clickBurst && !reduce) {
+          const bx = pointer.placed ? pointer.x : state.width * 0.5;
+          const by = pointer.placed ? pointer.y : state.height * 0.36;
+          bursts.push({ x: bx, y: by, start: now });
+          if (bursts.length > MAX_BURSTS) bursts.shift();
+        }
+      }
+      const lockGoal = s.lockedReveal ? 1 : 0;
+      if (reduce) {
+        state.lockAmount = lockGoal;
+      } else {
+        const lockTau = s.lockedReveal ? 0.28 : 0.32;
+        state.lockAmount += (lockGoal - state.lockAmount) * (1 - Math.exp(-dt / lockTau));
+        if (Math.abs(lockGoal - state.lockAmount) < 0.002) state.lockAmount = lockGoal;
+      }
 
       const wandering = s.wander && !reduce;
       let targetX = pointer.x;
@@ -782,8 +809,14 @@ const HalftoneReveal = ({
       brush.py = brush.y;
       const intro = drawView(s, now);
 
+      const lockBusy = Math.abs(lockGoal - state.lockAmount) > 0.002;
       const busy =
-        engaged || state.presence > 0.002 || bursts.length > 0 || now < state.trailUntil || (state.image && intro < 1);
+        engaged ||
+        lockBusy ||
+        state.presence > 0.002 ||
+        bursts.length > 0 ||
+        now < state.trailUntil ||
+        (state.image && intro < 1);
       if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
     };
@@ -820,11 +853,13 @@ const HalftoneReveal = ({
 
     const locatePointer = (event: PointerEvent) => {
       const rect = container.getBoundingClientRect();
+      const thumbOffset = event.pointerType === 'touch' ? 28 : 0;
       pointer.x = event.clientX - rect.left;
-      pointer.y = event.clientY - rect.top;
+      pointer.y = event.clientY - rect.top - thumbOffset;
       pointer.placed = true;
     };
     const onMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && !pointer.down) return;
       locatePointer(event);
       if (!pointer.inside) {
         pointer.inside = true;
@@ -833,14 +868,29 @@ const HalftoneReveal = ({
       wake();
     };
     const onLeave = () => {
+      pointer.down = false;
       pointer.inside = false;
       wake();
     };
     const onDown = (event: PointerEvent) => {
-      onMove(event);
-      if (!settingsRef.current.clickBurst || (event.pointerType === 'mouse' && event.button !== 0)) return;
-      bursts.push({ x: pointer.x, y: pointer.y, start: performance.now() });
-      if (bursts.length > MAX_BURSTS) bursts.shift();
+      pointer.down = true;
+      locatePointer(event);
+      if (!pointer.inside) {
+        pointer.inside = true;
+        pointer.fresh = true;
+      }
+      if (event.pointerType !== 'touch' && settingsRef.current.clickBurst && (event.pointerType !== 'mouse' || event.button === 0)) {
+        bursts.push({ x: pointer.x, y: pointer.y, start: performance.now() });
+        if (bursts.length > MAX_BURSTS) bursts.shift();
+      }
+      wake();
+    };
+    const onUp = (event: PointerEvent) => {
+      pointer.down = false;
+      if (event.pointerType === 'touch') {
+        pointer.inside = false;
+        wake();
+      }
     };
     const onVisibility = () => {
       last = 0;
@@ -850,6 +900,7 @@ const HalftoneReveal = ({
     container.addEventListener('pointermove', onMove, { passive: true });
     container.addEventListener('pointerenter', onMove, { passive: true });
     container.addEventListener('pointerdown', onDown, { passive: true });
+    container.addEventListener('pointerup', onUp, { passive: true });
     container.addEventListener('pointerleave', onLeave, { passive: true });
     container.addEventListener('pointercancel', onLeave, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
@@ -882,6 +933,7 @@ const HalftoneReveal = ({
       container.removeEventListener('pointermove', onMove);
       container.removeEventListener('pointerenter', onMove);
       container.removeEventListener('pointerdown', onDown);
+      container.removeEventListener('pointerup', onUp);
       container.removeEventListener('pointerleave', onLeave);
       container.removeEventListener('pointercancel', onLeave);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -901,7 +953,7 @@ const HalftoneReveal = ({
   return (
     <div
       ref={containerRef}
-      className={['relative h-full w-full overflow-hidden', className].filter(Boolean).join(' ')}
+      className={['relative h-full w-full touch-pan-y overflow-hidden', className].filter(Boolean).join(' ')}
       style={style}
     >
       <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" aria-hidden="true" />
