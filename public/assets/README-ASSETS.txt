@@ -21,16 +21,17 @@ Both portraits are PNG cutouts with a transparent background, so keep them as .p
 PROJECT IMAGES (OPTIONAL)
 -------------------------
 
-/public/assets/projects/<slug>.jpg
+/public/assets/projects/<slug>.png
 
 Slugs to use:
-  tcet-iste-webapp.jpg
-  bol-khata.jpg
-  heisenbug-ai.jpg
-  this-portfolio.jpg
+  tcet-iste-webapp.png
+  bol-khata.png
+  heisenbug-ai.png
+  fia-browser.png (slug: web-browser-p5)
+  this-portfolio.png
 
-Until a screenshot is dropped in, each project shows a bespoke coded visual plate,
-so nothing looks broken without them. A 16:10 crop around 1600 x 1000 works well.
+Until a card image is dropped in, each project shows a bespoke coded visual plate,
+so nothing looks broken without them. Use clean 1200 x 630 PNG OG cards without scrollbars.
 
 WHY LOCAL FILES AND NOT THE GOOGLE PHOTOS LINKS
 -----------------------------------------------

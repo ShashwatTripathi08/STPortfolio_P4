@@ -19,6 +19,8 @@ export interface DepthTextProps {
   float?: boolean;
   fontSize?: string;
   fontWeight?: number | string;
+  letterSpacing?: string;
+  whiteSpace?: CSSProperties['whiteSpace'];
   shadow?: boolean;
   outline?: boolean;
   intro?: boolean;
@@ -94,6 +96,8 @@ const DepthText = ({
   float = false,
   fontSize = 'clamp(3rem, 12vw, 7rem)',
   fontWeight = 900,
+  letterSpacing = '-0.065em',
+  whiteSpace = 'nowrap',
   shadow = true,
   outline = false,
   intro = true,
@@ -375,8 +379,8 @@ const DepthText = ({
     fontSize,
     fontWeight,
     lineHeight: 0.86,
-    letterSpacing: '-0.065em',
-    whiteSpace: 'nowrap',
+    letterSpacing,
+    whiteSpace,
     userSelect: 'none',
     transformStyle: 'preserve-3d',
     backfaceVisibility: 'hidden',

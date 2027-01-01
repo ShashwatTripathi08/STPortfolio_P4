@@ -103,6 +103,7 @@ function AppRoutes(): ReactElement {
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
         <Route path="/projects" element={<Projects />} />
+        <Route path="/projects/fia-browser" element={<Navigate to="/projects/web-browser-p5" replace />} />
         <Route path="/projects/:slug" element={<ProjectDetail />} />
         <Route
           path="/notes"

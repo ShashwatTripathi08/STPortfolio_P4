@@ -71,8 +71,9 @@ export function BolKhataPreview({ showLink = true }: BolKhataPreviewProps): Reac
           Say the entry out loud. The ledger writes itself.
         </h2>
         <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink-secondary">
-          Bol Khata is a counter ledger for kirana stores. It understands Hinglish, finds the customer, reads the amount
-          and updates udhaar and stock. It all runs in the browser, so there is no key and no backend.
+          Bol Khata is a counter ledger for kirana stores. Speak in English, Hinglish, or Devanagari and it updates
+          udhaar, supplier payables and stock, plus itemized GST bills, pure-JS UPI QR codes and WhatsApp reminders —
+          all in the browser with zero backend.
         </p>
         <p className="sr-only">
           Example: saying {SENTENCE} adds 140 rupees of udhaar for Ramesh and reduces the milk stock by 2 packets.

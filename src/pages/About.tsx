@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { ReactElement } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
-import { PageShell, Reveal, SectionLabel } from '../components/PageShell'
+import { EditorialReveal, ParallaxLayer, RuledDivider } from '../components/editorial/SectionPrimitives'
+import { PageShell, SectionLabel } from '../components/PageShell'
 import { BUTTON_OUTLINE, ExternalLink, TransitionLink } from '../components/TransitionLink'
 import { EditorialPortrait } from '../components/about/EditorialPortrait'
 import { StudioLanyard } from '../components/about/StudioLanyard'
@@ -36,6 +37,17 @@ function matchesTrackFilter(track: LearningTrack, filter: TrackFilter): boolean 
   return true
 }
 
+function updateCardSpot(event: ReactPointerEvent<HTMLElement>): void {
+  if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') {
+    return
+  }
+  const rect = event.currentTarget.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+  event.currentTarget.style.setProperty('--spot-x', `${x.toFixed(1)}px`)
+  event.currentTarget.style.setProperty('--spot-y', `${y.toFixed(1)}px`)
+}
+
 export function About(): ReactElement {
   const pointerFine = usePointerFine()
   const reduceMotion = useReducedMotion()
@@ -53,7 +65,7 @@ export function About(): ReactElement {
 
   return (
     <PageShell title="About — Shashwat Tripathi">
-      <header className="pb-10 md:pb-14">
+      <header id="about-top" data-rail-label="About" className="pb-8 md:pb-10">
         <SectionLabel index="01" label="About" />
         <h1 className="mt-4 font-sculpt text-[clamp(3rem,10.5vw,8rem)] font-extrabold leading-[0.88] tracking-sculpt">
           About
@@ -64,26 +76,32 @@ export function About(): ReactElement {
         </p>
       </header>
 
+      <RuledDivider index="01" label="PROFILE" className="mb-10" />
+
       <section
+        id="about-profile"
+        data-rail-label="Profile"
         aria-label="Personal background"
-        className="grid gap-10 border-t border-line-hairline pt-10 md:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] md:items-start md:gap-16"
+        className="grid gap-10 md:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] md:items-start md:gap-16"
       >
-        <Reveal>
-          <figure className="relative mx-auto w-full max-w-[380px] md:mx-0">
-            <EditorialPortrait
-              src={PORTRAIT_ASSETS.secondary}
-              alt="Editorial portrait of Shashwat Tripathi"
-              className="w-full"
-            />
-            <figcaption className="mt-3 flex items-center justify-between font-mono text-[10px] tracking-index text-ink-muted">
-              <span>FIG. 02 · ARCHIVAL STUDY</span>
-              <span>{pointerFine ? 'HOVER FOR COLOR' : 'TOUCH FOR COLOR'}</span>
-            </figcaption>
-          </figure>
-        </Reveal>
+        <EditorialReveal>
+          <ParallaxLayer offset={16}>
+            <figure className="relative mx-auto w-full max-w-[380px] md:mx-0">
+              <EditorialPortrait
+                src={PORTRAIT_ASSETS.secondary}
+                alt="Editorial portrait of Shashwat Tripathi"
+                className="w-full"
+              />
+              <figcaption className="mt-3 flex items-center justify-between font-mono text-[10px] tracking-index text-ink-muted">
+                <span>FIG. 02 · ARCHIVAL STUDY</span>
+                <span>{pointerFine ? 'HOVER FOR COLOR' : 'TAP FOR COLOR'}</span>
+              </figcaption>
+            </figure>
+          </ParallaxLayer>
+        </EditorialReveal>
 
         <div className="flex min-w-0 flex-col justify-between gap-10">
-          <Reveal delay={0.08}>
+          <EditorialReveal delay={0.08}>
             <div className="max-w-[60ch] space-y-5 font-sans text-[16px] leading-[1.72] text-ink-secondary md:text-[17px]">
               {ABOUT_PROFILE.paragraphs.map((paragraph, index) => (
                 <p
@@ -98,9 +116,9 @@ export function About(): ReactElement {
                 </p>
               ))}
             </div>
-          </Reveal>
+          </EditorialReveal>
 
-          <Reveal delay={0.14}>
+          <EditorialReveal delay={0.14}>
             <dl className="divide-y divide-line-hairline border-y border-line-hairline">
               {visibleFacts.map((fact) => (
                 <div
@@ -114,12 +132,14 @@ export function About(): ReactElement {
                 </div>
               ))}
             </dl>
-          </Reveal>
+          </EditorialReveal>
         </div>
       </section>
 
-      <section aria-label="Learning tracks" className="mt-20 border-t border-line-hairline pt-12">
-        <Reveal>
+      <section id="about-tracks" data-rail-label="Tracks" aria-label="Learning tracks" className="mt-20 pt-4">
+        <RuledDivider index="01.A" label="LEARNING TRACKS" className="mb-10" />
+
+        <EditorialReveal>
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
               <SectionLabel index="01.A" label="Learning tracks" />
@@ -148,7 +168,7 @@ export function About(): ReactElement {
                         setExpandedId(null)
                       }}
                       className={
-                        'relative rounded-full px-3.5 py-1.5 font-sans text-[12px] font-medium tracking-[-0.01em] transition-colors ' +
+                        'micro-tap relative rounded-full px-3.5 py-1.5 font-sans text-[12px] font-medium tracking-[-0.01em] transition-colors ' +
                         (active ? 'text-ink-inverted' : 'text-ink-secondary hover:text-ink')
                       }
                     >
@@ -173,7 +193,7 @@ export function About(): ReactElement {
               </span>
             </div>
           </div>
-        </Reveal>
+        </EditorialReveal>
 
         <div className="mt-8 grid border-l border-t border-line-hairline sm:grid-cols-2 lg:grid-cols-3">
           {visibleTracks.map((track, index) => {
@@ -190,19 +210,20 @@ export function About(): ReactElement {
                   delay: reduceMotion ? 0 : (index % 3) * 0.04,
                   ease: MOTION.PAGE_REVEAL_EASE,
                 }}
+                onPointerMove={updateCardSpot}
                 className={
-                  'flex h-full flex-col justify-between border-b border-r border-line-hairline transition-colors ' +
+                  'card-sheen flex h-full flex-col justify-between border-b border-r border-line-hairline transition-colors ' +
                   (isOpen ? 'bg-surface/80' : 'hover:bg-surface/60')
                 }
               >
-                <div className="flex h-full flex-col">
+                <div className="relative z-10 flex h-full flex-col">
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={`track-detail-${track.id}`}
                     data-cursor="link"
                     onClick={() => toggleTrack(track.id)}
-                    className="flex w-full flex-1 flex-col justify-start p-6 text-left sm:p-7"
+                    className="micro-tap flex w-full flex-1 flex-col justify-start p-6 text-left sm:p-7"
                   >
                     <div className="flex w-full items-center justify-between font-mono text-[10px] tracking-index text-ink-muted">
                       <span>{String(index + 1).padStart(2, '0')}</span>
@@ -261,12 +282,14 @@ export function About(): ReactElement {
 
                   {track.repoUrl && (
                     <div className="mt-auto px-6 pb-6 pt-1 sm:px-7 sm:pb-7">
-                      <ExternalLink
-                        href={track.repoUrl}
-                        className="inline-flex items-center gap-1.5 font-sans text-[13px] font-medium text-ink underline underline-offset-4 transition-opacity hover:opacity-75"
-                      >
-                        Notes on GitHub
-                      </ExternalLink>
+                      <span data-cursor="link" className="inline-flex">
+                        <ExternalLink
+                          href={track.repoUrl}
+                          className="ink-underline micro-tap inline-flex items-center gap-1.5 font-sans text-[13px] font-medium text-ink"
+                        >
+                          Notes on GitHub
+                        </ExternalLink>
+                      </span>
                     </div>
                   )}
                 </div>
@@ -276,32 +299,37 @@ export function About(): ReactElement {
         </div>
       </section>
 
-      <section
-        aria-label="Next steps"
-        className="mt-20 flex flex-wrap items-end justify-between gap-6 border-t border-line-hairline pt-12"
-      >
-        <Reveal>
-          <p className="font-mono text-[11px] tracking-index text-ink-muted">KEEP EXPLORING</p>
-          <h2 className="mt-2.5 font-serif text-[clamp(1.9rem,4vw,3rem)] italic leading-tight text-ink">
-            Want to talk through an idea or swap notes?
-          </h2>
-        </Reveal>
+      <section aria-label="Next steps" className="mt-20 pt-4">
+        <RuledDivider label="KEEP EXPLORING" className="mb-10" />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <EditorialReveal>
+            <p className="font-mono text-[11px] tracking-index text-ink-muted">KEEP EXPLORING</p>
+            <h2 className="mt-2.5 font-serif text-[clamp(1.9rem,4vw,3rem)] italic leading-tight text-ink">
+              Want to talk through an idea or swap notes?
+            </h2>
+          </EditorialReveal>
 
-        <Reveal delay={0.08} className="flex flex-wrap gap-3">
-          <TransitionLink to="/connect" className={BUTTON_OUTLINE} holdKey="about-connect">
-            Write a note
-          </TransitionLink>
-        </Reveal>
+          <EditorialReveal delay={0.08} className="flex flex-wrap gap-3">
+            <TransitionLink
+              to="/connect"
+              cursor="link"
+              className={`${BUTTON_OUTLINE} pill-lift micro-tap`}
+              holdKey="about-connect"
+            >
+              Write a note
+            </TransitionLink>
+          </EditorialReveal>
+        </div>
       </section>
 
       <section
+        id="about-lanyard"
+        data-rail-label="Studio ID"
         aria-label="Studio ID badge"
-        className="mt-16 flex flex-col items-center border-t border-line-hairline pt-10"
+        className="mt-16 flex flex-col items-center pt-4"
       >
-        <p className="font-mono text-[10px] tracking-index text-ink-muted">
-          STUDIO ID · BUILDER PASS
-        </p>
-        <div className="mt-3 w-full">
+        <RuledDivider label="STUDIO ID · BUILDER PASS" className="mb-8" />
+        <div className="mt-1 w-full">
           <StudioLanyard />
         </div>
       </section>

@@ -8,9 +8,10 @@ export type ProjectSlug =
   | 'tcet-iste-webapp'
   | 'bol-khata'
   | 'heisenbug-ai'
+  | 'web-browser-p5'
   | 'this-portfolio'
 
-export type ProjectCategory = 'Web App' | 'Voice Utility' | 'Agentic AI' | 'Meta Build'
+export type ProjectCategory = 'Web App' | 'Voice Utility' | 'Agentic AI' | 'Browser Tool' | 'Meta Build'
 
 export type ProjectStatus = 'Shipped' | 'In progress'
 
@@ -73,6 +74,10 @@ export interface NoteEntry {
   detail: string
   repoUrl?: string
   linkLabel?: string
+  pinned?: boolean
+  tags?: string[]
+  status?: 'Published' | 'Draft'
+  updatedAt?: string
 }
 
 export interface NowStatus {
@@ -96,6 +101,11 @@ export interface CarouselPlate {
   accent: string
   projectSlug: ProjectSlug | null
   imageSrc: string | null
+  category?: ProjectCategory
+  year?: string
+  liveUrl?: string | null
+  repoUrl?: string
+  tagline?: string
 }
 
 export interface SocialLinks {

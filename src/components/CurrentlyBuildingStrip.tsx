@@ -5,6 +5,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { CURRENTLY_BUILDING } from '../data/portfolioData'
 import { usePointerFine } from '../hooks/usePointerFine'
 import type { CurrentlyBuildingItem } from '../types/portfolio'
+import { RuledDivider } from './editorial/SectionPrimitives'
 import { TransitionLink } from './TransitionLink'
 import { EncryptedText } from './ui/EncryptedText'
 
@@ -44,12 +45,16 @@ function BuildingCard({ item, pointerFine, reduceMotion }: BuildingCardProps): R
       return
     }
     const rect = cardRef.current.getBoundingClientRect()
-    const px = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-    const py = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const px = Math.min(1, Math.max(0, x / rect.width))
+    const py = Math.min(1, Math.max(0, y / rect.height))
     rotateX.set((0.5 - py) * 2 * MAX_TILT)
     rotateY.set((px - 0.5) * 2 * MAX_TILT)
     sheenX.set(px * 100)
     sheenY.set(py * 100)
+    cardRef.current.style.setProperty('--spot-x', `${x.toFixed(1)}px`)
+    cardRef.current.style.setProperty('--spot-y', `${y.toFixed(1)}px`)
   }
 
   const handlePointerEnter = (): void => {
@@ -132,13 +137,14 @@ function BuildingCard({ item, pointerFine, reduceMotion }: BuildingCardProps): R
   )
 
   const linkClasses =
-    'group/item relative flex h-full w-full flex-col gap-2 overflow-hidden p-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px]'
+    'group/item micro-tap relative flex h-full w-full flex-col gap-2 overflow-hidden p-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px]'
 
   return (
     <div
       ref={cardRef}
+      data-cursor={item.slug ? 'link' : undefined}
       className={
-        'relative border-t border-line-hairline md:border-l md:border-t-0 ' +
+        'card-sheen relative border-t border-line-hairline md:border-l md:border-t-0 ' +
         (hovered ? 'z-20' : 'z-0')
       }
       style={{ perspective: interactive ? 900 : undefined }}
@@ -162,6 +168,7 @@ function BuildingCard({ item, pointerFine, reduceMotion }: BuildingCardProps): R
         {item.slug ? (
           <TransitionLink
             to={'/projects/' + item.slug}
+            cursor="link"
             className={linkClasses}
             holdKey={'building-' + item.id}
             strength={0.35}
@@ -181,8 +188,14 @@ export function CurrentlyBuildingStrip(): ReactElement {
   const reduceMotion = useReducedMotion() ?? false
 
   return (
-    <section aria-label="Currently building" className="border-y border-line-hairline">
-      <div className="grid md:grid-cols-[11rem_1fr_1fr_1fr]">
+    <section
+      id="now-band"
+      data-rail-label="Now"
+      aria-label="Currently building"
+      className="pt-8 md:pt-12"
+    >
+      <RuledDivider label="CURRENTLY BUILDING" className="mb-0" />
+      <div className="grid border-b border-line-hairline md:grid-cols-[11rem_1fr_1fr_1fr]">
         <div className="flex items-center gap-2 p-5 font-mono text-[11px] tracking-index text-ink-muted">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-signal opacity-60" />
